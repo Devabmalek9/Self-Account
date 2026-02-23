@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ব্যক্তিগত হিসাব খাতা</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        h2 { text-align: center; color: #333; }
+        
+        /* Person List Styles */
+        #add-person-form { display: flex; gap: 10px; margin-bottom: 20px; }
+        #add-person-form input { flex: 1; }
+        .person-card {
+            background: #ecf0f1;
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid #ddd;
+        }
+        .person-info { flex: 1; cursor: pointer; display: flex; flex-direction: column; gap: 5px;}
+        .person-name { font-size: 18px; font-weight: bold; color: #2c3e50; }
+        .person-balance { font-size: 15px; font-weight: bold; }
+        
+        .action-btns { display: flex; gap: 5px; }
+        .btn-sm { padding: 5px 10px; font-size: 14px; border: none; border-radius: 4px; cursor: pointer; color: white; }
+        .btn-edit { background-color: #f39c12; }
+        .btn-delete { background-color: #e74c3c; }
+
+        /* Dashboard Styles */
+        .dashboard {
+            display: flex; justify-content: space-between;
+            background: #2c3e50; color: white; padding: 15px;
+            border-radius: 8px; margin-bottom: 20px; text-align: center;
+        }
+        .dashboard div { flex: 1; }
+        .dashboard h3 { margin: 0 0 5px 0; font-size: 16px; }
+        .dashboard p { margin: 0; font-size: 20px; font-weight: bold; }
+        .income-text { color: #2ecc71; }
+        .expense-text { color: #e74c3c; }
+        
+        /* Form & Inputs */
+        form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+        input, select, button { padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; }
+        .btn-main { background-color: #3498db; color: white; border: none; cursor: pointer; font-weight: bold; }
+        .btn-main:hover { background-color: #2980b9; }
+        .btn-back { background-color: #7f8c8d; margin-bottom: 15px; width: 100%; color: white;}
+        .btn-back:hover { background-color: #95a5a6; }
+        
+        /* Table */
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background-color: #f8f9fa; }
+        td .action-btns { display: flex; gap: 5px; }
+
+        /* Hide sections initially */
+        #detail-view { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="home-view">
+        <h2>👥 হিসাবের তালিকা</h2>
+        <form id="add-person-form">
+            <input type="text" id="person-name-input" placeholder="নতুন ব্যক্তির নাম লিখুন..." required>
+            <button type="submit" class="btn-main">যোগ করুন</button>
+        </form>
+        <div id="person-list">
+            </div>
+    </div>
+
+    <div id="detail-view">
+        <button class="btn-back btn-main" onclick="goBack()">🔙 ফিরে যান</button>
+        <h2 id="current-person-name">ব্যক্তির নাম</h2>
+
+        <div class="dashboard">
+            <div>
+                <h3>মোট ইন (জমা)</h3>
+                <p class="income-text">৳ <span id="total-in">0</span></p>
+            </div>
+            <div>
+                <h3>মোট আউট (খরচ)</h3>
+                <p class="expense-text">৳ <span id="total-out">0</span></p>
+            </div>
+            <div style="border-left: 1px solid #555; padding-left: 10px;">
+                <h3>ব্যালেন্স</h3>
+                <p>৳ <span id="current-balance">0</span></p>
+            </div>
+        </div>
+
+        <form id="transaction-form">
+            <select id="trans-type" required>
+                <option value="in">ইন (জমা)</option>
+                <option value="out">আউট (খরচ/প্রদান)</option>
+            </select>
+            <input type="text" id="trans-category" placeholder="বিবরণ (যেমন: ধার দেওয়া, ফেরত পাওয়া)" required>
+            <input type="text" inputmode="numeric" id="trans-amount" placeholder="টাকার পরিমাণ (যেমন: 500 বা ৫০০)" required>
+            <input type="date" id="trans-date" required>
+            <button type="submit" id="submit-btn" class="btn-main">এন্ট্রি সেভ করুন</button>
+        </form>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>তারিখ</th>
+                    <th>বিবরণ</th>
+                    <th>পরিমাণ</th>
+                    <th>অ্যাকশন</th>
+                </tr>
+            </thead>
+            <tbody id="transaction-list">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // ডেটাবেস সেটআপ
+    let appData = JSON.parse(localStorage.getItem('hishabData')) || [];
+    let currentPersonId = null;
+    let editingTransId = null; // এডিট করার জন্য আইডি সংরক্ষণের ভেরিয়েবল
+
+    // DOM Elements
+    const homeView = document.getElementById('home-view');
+    const detailView = document.getElementById('detail-view');
+    const personListDiv = document.getElementById('person-list');
+    const addPersonForm = document.getElementById('add-person-form');
+    
+    // বাংলা সংখ্যা কনভার্টার
+    function convertToEnglishNumber(str) {
+        const bengaliToEnglish = {'০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9'};
+        return str.replace(/[০-৯]/g, match => bengaliToEnglish[match]);
+    }
+
+    // ডেটা সেভ করা
+    function saveData() {
+        localStorage.setItem('hishabData', JSON.stringify(appData));
+    }
+
+    // ================= হোম পেজ লজিক =================
+
+    function renderHome() {
+        personListDiv.innerHTML = '';
+        appData.forEach(person => {
+            let totalIn = 0; let totalOut = 0;
+            person.transactions.forEach(t => {
+                if(t.type === 'in') totalIn += t.amount;
+                else totalOut += t.amount;
+            });
+            let balance = totalIn - totalOut;
+
+            const card = document.createElement('div');
+            card.className = 'person-card';
+            card.innerHTML = `
+                <div class="person-info" onclick="openPerson(${person.id})">
+                    <span class="person-name">👤 ${person.name}</span>
+                    <span class="person-balance" style="color: ${balance >= 0 ? 'green' : 'red'};">
+                        ব্যালেন্স: ৳ ${balance}
+                    </span>
+                </div>
+                <div class="action-btns">
+                    <button class="btn-sm btn-edit" onclick="editPerson(${person.id})" title="এডিট করুন">✏️</button>
+                    <button class="btn-sm btn-delete" onclick="deletePerson(${person.id})" title="ডিলিট করুন">🗑️</button>
+                </div>
+            `;
+            personListDiv.appendChild(card);
+        });
+    }
+
+    addPersonForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const nameInput = document.getElementById('person-name-input');
+        appData.push({ id: Date.now(), name: nameInput.value, transactions: [] });
+        saveData();
+        renderHome();
+        nameInput.value = '';
+    });
+
+    function editPerson(id) {
+        const person = appData.find(p => p.id === id);
+        const newName = prompt("নতুন নাম লিখুন:", person.name);
+        if (newName && newName.trim() !== "") {
+            person.name = newName.trim();
+            saveData();
+            renderHome();
+        }
+    }
+
+    function deletePerson(id) {
+        if (confirm("আপনি কি নিশ্চিত? এই ব্যক্তির সব হিসাব মুছে যাবে!")) {
+            appData = appData.filter(p => p.id !== id);
+            saveData();
+            renderHome();
+        }
+    }
+
+    // ================= ভেতরের পেজ (হিসাব) লজিক =================
+
+    function openPerson(id) {
+        currentPersonId = id;
+        homeView.style.display = 'none';
+        detailView.style.display = 'block';
+        document.getElementById('trans-date').valueAsDate = new Date();
+        renderPersonDetails();
+    }
+
+    function goBack() {
+        currentPersonId = null;
+        editingTransId = null;
+        document.getElementById('submit-btn').innerText = "এন্ট্রি সেভ করুন";
+        document.getElementById('transaction-form').reset();
+        detailView.style.display = 'none';
+        homeView.style.display = 'block';
+        renderHome();
+    }
+
+    function renderPersonDetails() {
+        const person = appData.find(p => p.id === currentPersonId);
+        document.getElementById('current-person-name').innerText = `হিসাব: ${person.name}`;
+
+        const listBody = document.getElementById('transaction-list');
+        listBody.innerHTML = '';
+        
+        let totalIn = 0; let totalOut = 0;
+
+        person.transactions.forEach(t => {
+            if (t.type === 'in') totalIn += t.amount;
+            else totalOut += t.amount;
+
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${t.date}</td>
+                <td>
+                    ${t.category} <br>
+                    <span style="font-size: 12px; color: ${t.type === 'in' ? 'green' : 'red'}; font-weight: bold;">
+                        ${t.type === 'in' ? 'ইন (↓)' : 'আউট (↑)'}
+                    </span>
+                </td>
+                <td style="font-weight: bold;">৳ ${t.amount}</td>
+                <td>
+                    <div class="action-btns">
+                        <button class="btn-sm btn-edit" onclick="editTransaction(${t.id})">✏️</button>
+                        <button class="btn-sm btn-delete" onclick="deleteTransaction(${t.id})">🗑️</button>
+                    </div>
+                </td>
+            `;
+            listBody.appendChild(row);
+        });
+
+        document.getElementById('total-in').innerText = totalIn;
+        document.getElementById('total-out').innerText = totalOut;
+        document.getElementById('current-balance').innerText = totalIn - totalOut;
+    }
+
+    // ট্রানজেকশন যোগ বা আপডেট করা
+    document.getElementById('transaction-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        let amountVal = parseFloat(convertToEnglishNumber(document.getElementById('trans-amount').value));
+
+        if (isNaN(amountVal) || amountVal <= 0) {
+            alert("দয়া করে সঠিক পরিমাণ লিখুন!");
+            return;
+        }
+
+        const person = appData.find(p => p.id === currentPersonId);
+
+        if (editingTransId) {
+            // যদি এডিট মোডে থাকে (আগেরটা আপডেট করা)
+            const t = person.transactions.find(tr => tr.id === editingTransId);
+            t.type = document.getElementById('trans-type').value;
+            t.category = document.getElementById('trans-category').value;
+            t.amount = amountVal;
+            t.date = document.getElementById('trans-date').value;
+            
+            editingTransId = null; // এডিট শেষ, তাই খালি করে দেওয়া হলো
+            document.getElementById('submit-btn').innerText = "এন্ট্রি সেভ করুন"; // বাটন আগের মত করা
+        } else {
+            // নতুন এন্ট্রি যোগ করা
+            person.transactions.push({
+                id: Date.now(),
+                type: document.getElementById('trans-type').value,
+                category: document.getElementById('trans-category').value,
+                amount: amountVal,
+                date: document.getElementById('trans-date').value
+            });
+        }
+        
+        saveData();
+        renderPersonDetails();
+        
+        // ফর্ম রিসেট (তারিখ আজকেরটাই থাকবে)
+        document.getElementById('trans-category').value = '';
+        document.getElementById('trans-amount').value = '';
+    });
+
+    // ট্রানজেকশন এডিট করার ফাংশন
+    function editTransaction(transId) {
+        const person = appData.find(p => p.id === currentPersonId);
+        const t = person.transactions.find(tr => tr.id === transId);
+
+        // ফর্মের ঘরে আগের তথ্যগুলো বসিয়ে দেওয়া
+        document.getElementById('trans-type').value = t.type;
+        document.getElementById('trans-category').value = t.category;
+        document.getElementById('trans-amount').value = t.amount;
+        document.getElementById('trans-date').value = t.date;
+
+        editingTransId = transId;
+        document.getElementById('submit-btn').innerText = "আপডেট করুন"; // বাটনের নাম পরিবর্তন
+    }
+
+    // ট্রানজেকশন ডিলিট করার ফাংশন
+    function deleteTransaction(transId) {
+        if (confirm("আপনি কি এই এন্ট্রিটি মুছে ফেলতে চান?")) {
+            const person = appData.find(p => p.id === currentPersonId);
+            person.transactions = person.transactions.filter(t => t.id !== transId);
+            saveData();
+            renderPersonDetails();
+        }
+    }
+
+    // শুরুতে লোড করা
+    renderHome();
+</script>
+
+</body>
+</html>
